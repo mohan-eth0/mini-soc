@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 
 from collectors import ssh_journal, ssh_authlog, ssh_advanced
-from engine import rule_engine, alert_engine
+from engine import rule_engine, alert_engine, report_writer
+from engine.mitre import get_mitre_mapping
 import subprocess
 import time
 import uuid
@@ -55,19 +56,23 @@ def normalize_incident(incident):
     Convert aggregated incident into SOC-style incident
     expected by alert_engine.
     """
+    rule_name = incident.get("rule", "UNKNOWN")
+    severity = incident.get("severity", "UNKNOWN")
+    confidence = "high" if severity in ("HIGH", "CRITICAL") else "medium"
+
     return {
         "incident_id": f"INC-{uuid.uuid4().hex[:8]}",
         "alert_time": int(time.time()),
         "source_ip": incident.get("ip", "unknown"),
-        "severity": incident.get("severity", "UNKNOWN"),
-        "confidence": "unknown",
+        "severity": severity,
+        "confidence": confidence,
         "signals": [
             {
-                "rule": incident.get("rule", "UNKNOWN"),
+                "rule": rule_name,
                 "count": incident.get("count", 1),
-                "mitre": "N/A"
+                "mitre": get_mitre_mapping(rule_name),
             }
-        ]
+        ],
     }
 
 
@@ -86,9 +91,11 @@ def main():
     aggregated = aggregate_incidents(raw_incidents)
     print(f"[*] Aggregated incidents: {len(aggregated)}")
 
-    # 4. Normalize + present
+    # 4. Normalize + present + report
+    soc_incidents = []
     for incident in aggregated:
         soc_incident = normalize_incident(incident)
+        soc_incidents.append(soc_incident)
         alert_engine.send(soc_incident)
 
         # Optional auto-response (disabled by default)
@@ -97,9 +104,10 @@ def main():
                 ["sudo", "./response/self_heal.sh", soc_incident["source_ip"]]
             )
 
+    report_path = report_writer.write_alerts(soc_incidents)
+    print(f"[*] Report written to {report_path}")
     print("[*] Mini-SOC run complete")
 
 
 if __name__ == "__main__":
     main()
-

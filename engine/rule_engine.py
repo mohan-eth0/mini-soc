@@ -7,7 +7,7 @@ from collections import defaultdict, deque
 # =========================
 # Database
 # =========================
-DB_PATH = os.path.expanduser("~/security-projects/mini-soc/incidents.db")
+DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "incidents.db")
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
 
